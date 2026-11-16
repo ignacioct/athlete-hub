@@ -219,8 +219,10 @@
 
   /* ---- race build (course overprint) ---- */
   .lead-course .lh { color: var(--overprint); }
-  #course { display: block; width: 100%; height: auto; margin: 10px 0 4px; }
-#course-volume { display: block; width: 100%; height: auto; margin: 6px 0 2px; }
+  /* Both SVGs are drawn at their real pixel size (renderCourse/renderCourseVolume
+     read it), so labels stay 1:1 and a taller box gives a taller chart. */
+  #course { display: block; width: 100%; height: 150px; margin: 10px 0 4px; }
+  #course-volume { display: block; width: 100%; height: 140px; margin: 6px 0 2px; }
 .vol-key { font-size: 12px; color: var(--ink-3); display: flex; gap: 14px; }
 .vol-key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
   .race-card { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 11px 0; border-bottom: 1px solid var(--hair); }
@@ -358,9 +360,19 @@
   @media (min-width: 2300px) {
     .lead-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
     /* course map beside the race list, so the column is as short as the state column */
-    .lead-course { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); column-gap: 32px; align-content: start; }
+    /* ...and both fill the column's height (set by the state column) instead
+       of leaving it empty: the volume strip grows, the race cards spread out. */
+    .lead-course { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 40px; }
     .lead-course > .phead { grid-column: 1 / -1; }
-    .lead-course .course-col { align-self: start; margin-top: 4px; }
+    .lead-course .course-col { display: flex; flex-direction: column; margin-top: 4px; min-height: 0; }
+    #course { height: 170px; flex: none; }
+    #course-volume { flex: 1 1 auto; height: auto; min-height: 160px; }
+    #races { display: flex; flex-direction: column; }
+    #races .race-card { flex: 1 1 auto; align-content: center; padding: 14px 0; }
+    .race-name { font-size: 18px; }
+    .race-date { font-size: 15px; }
+    .readiness-text { font-size: 14px; }
+    .race-days { font-size: 32px; }
   }
   @media (max-width: 1100px) {
     .lead-grid { grid-template-columns: 1fr; }
@@ -752,11 +764,11 @@ function finishIndex(races) {
 
 // One time scale for the course and the volume strip under it, so each leg
 // sits over its own training weeks. d = days from today.
-function courseScale(races) {
+function courseScale(races, W = 470) {
   const today = new Date().toISOString().slice(0, 10);
   const ds = races.slice(0, 6).map(r => daysBetween(today, r.date));
   const back = Math.max(42, ...ds.map(d => -d)), ahead = Math.max(1, ...ds);
-  const x0 = 24, x1 = 448;
+  const x0 = 24, x1 = W - 22;
   return { back, ahead, xOf: d => x0 + (back + d) / (back + ahead) * (x1 - x0) };
 }
 
@@ -766,23 +778,26 @@ function renderCourse(races) {
   const shown = races.slice(0, 6);
   if (!shown.length) { svg.innerHTML = ''; svg.style.display = 'none'; return; }
   svg.style.display = '';
+  const W = svg.clientWidth || 470, H = svg.clientHeight || 150;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const codes = raceCodes(shown);
   const fin = finishIndex(shown);
-  const { xOf } = courseScale(races);
+  const { xOf } = courseScale(races, W);
   const all = shown.map((r, i) => ({ d: daysBetween(today, r.date), code: codes[i], fin: i === fin }));
   // Nothing disappears, it cancels: passed controls sit left of today, struck.
   const passed = all.filter(p => p.d < 0), ahead = all.filter(p => p.d >= 0);
   const r = 13;
-  const ys = [44, 104, 56, 112, 40, 96];
+  const k = H / 150, yToday = 112 * k;
+  const ys = [44, 104, 56, 112, 40, 96].map(y => y * k);
   const stroke = C.overprint, dim = C.ink3;
   let s = '';
   passed.forEach(p => {
-    const x = Math.min(xOf(p.d), xOf(0) - 32), y = 112;  // keep clear of the today marker
+    const x = Math.min(xOf(p.d), xOf(0) - 32), y = yToday;  // keep clear of the today marker
     s += `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFFFFF" stroke="${dim}" stroke-width="2"/>`;
     s += `<line x1="${x - r - 3}" y1="${y + r + 3}" x2="${x + r + 3}" y2="${y - r - 3}" stroke="${dim}" stroke-width="2"/>`;
     s += `<text x="${x}" y="${y - r - 7}" text-anchor="middle" font-family="Barlow" font-size="13" font-weight="800" fill="${dim}">${p.code}</text>`;
   });
-  const nodes = [{ x: xOf(0), y: 112, start: true }].concat(ahead.map((p, i) => ({ x: xOf(p.d), y: ys[i % ys.length], ...p })));
+  const nodes = [{ x: xOf(0), y: yToday, start: true }].concat(ahead.map((p, i) => ({ x: xOf(p.d), y: ys[i % ys.length], ...p })));
   for (let i = 1; i < nodes.length; i++) {
     const a = nodes[i - 1], b = nodes[i];
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
@@ -796,7 +811,7 @@ function renderCourse(races) {
   nodes.slice(1).forEach(n => {
     s += `<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="#FFFFFF" fill-opacity="0.85" stroke="${stroke}" stroke-width="2.5"/>`;
     if (n.fin) s += `<circle cx="${n.x}" cy="${n.y}" r="${r - 5}" fill="none" stroke="${stroke}" stroke-width="2.5"/>`;
-    const above = n.y < 80;
+    const above = n.y < H / 2;
     s += `<text x="${n.x}" y="${above ? n.y - r - 6 : n.y + r + 16}" text-anchor="middle" font-family="Barlow" font-size="13" font-weight="800" fill="${stroke}">${n.code}</text>`;
   });
   svg.innerHTML = s;
@@ -817,25 +832,29 @@ function renderCourseVolume(races, plan, activities) {
   const svg = document.getElementById('course-volume');
   const key = svg.nextElementSibling;
   if (!races.length) { svg.style.display = key.style.display = 'none'; return; }
+  svg.style.display = key.style.display = '';
   const today = new Date().toISOString().slice(0, 10);
-  const { back, ahead, xOf } = courseScale(races);
+  const W = svg.clientWidth || 470, H = svg.clientHeight || 140, xR = W - 22;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const { back, ahead, xOf } = courseScale(races, W);
   const actual = {};
   activities.filter(a => (a.sport || '').toLowerCase().includes('run')).forEach(a => {
     const w = mondayOf(a.start_time_utc);
     actual[w] = (actual[w] || 0) + (a.distance_m || 0) / 1000;
   });
-  const top = 6, base = 118;
+  const top = 6, base = H - 22;
   const maxKm = Math.max(20, ...Object.values(plan).map(p => p.km), ...Object.values(actual));
   const yOf = km => base - km / maxKm * (base - top);
-  const clampX = x => Math.max(24, Math.min(448, x));
+  const clampX = x => Math.max(24, Math.min(xR, x));
   const thisMonday = mondayOf(today);
   let s = '', step = '', prevPlan = false;
 
-  for (let km = 20; km <= maxKm; km += 20) {
-    s += `<line x1="24" x2="448" y1="${yOf(km)}" y2="${yOf(km)}" stroke="${C.hair}"/>`;
+  const kmStep = (base - top) / maxKm * 20 >= 60 ? 10 : 20;  // finer grid on a tall strip
+  for (let km = kmStep; km <= maxKm; km += kmStep) {
+    s += `<line x1="24" x2="${xR}" y1="${yOf(km)}" y2="${yOf(km)}" stroke="${C.hair}"/>`;
     s += `<text x="0" y="${yOf(km) + 4}" font-size="10" fill="${C.ink3}">${km}</text>`;
   }
-  s += `<line x1="24" x2="448" y1="${base}" y2="${base}" stroke="${C.ink3}"/>`;
+  s += `<line x1="24" x2="${xR}" y1="${base}" y2="${base}" stroke="${C.ink3}"/>`;
 
   for (let w = mondayOf(addDays(today, -back)); daysBetween(today, w) < ahead; w = addDays(w, 7)) {
     const d = daysBetween(today, w);
@@ -1507,9 +1526,16 @@ function renderOneRMChart(coreLifts) {
   drawDial(latestForm);
 
   renderRecoveryLead(daily);
-  renderCourse(data.races || []);
-  renderCourseVolume(data.races || [], data.training_plan || {}, data.activities || []);
-  renderRaces(data.races || []);
+  renderRaces(data.races || []);  // first: in the wide layout the list shares the column's height
+  const drawCourse = () => {
+    renderCourse(data.races || []);
+    renderCourseVolume(data.races || [], data.training_plan || {}, data.activities || []);
+  };
+  drawCourse();
+  // The SVGs are drawn in real pixels, so redraw when their box changes size.
+  let courseFrame = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(courseFrame); courseFrame = requestAnimationFrame(drawCourse); })
+    .observe(document.querySelector('.course-col'));
   renderTiles(daily);
   renderWeeklyWorkouts(data.weekly_workouts || []);
   renderRecoveryChart(daily);
