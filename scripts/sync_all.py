@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dashboard import generate_data  # noqa: E402
-from src import garmin_sync, hevy_sync, intervals_sync  # noqa: E402
+from src import garmin_sync, hevy_sync, intervals_sync, notion_plan_sync  # noqa: E402
 
 
 def main(days_back: int = 90) -> dict:
@@ -31,6 +31,7 @@ def main(days_back: int = 90) -> dict:
         ("hevy", hevy_sync.sync),
         ("intervals.icu", lambda: intervals_sync.pull_to_db(days_back)),
         ("garmin", lambda: garmin_sync.sync(days_back)),
+        ("notion plan", notion_plan_sync.sync),
     ]:
         print(f"--- syncing {label} ---")
         try:

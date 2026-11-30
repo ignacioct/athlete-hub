@@ -15,6 +15,7 @@ flowchart LR
     garmin["Garmin Connect"]
     icu["intervals.icu"]
     hevy["Hevy"]
+    notion["Notion<br/>(Weekly tracker)"]
   end
   watch --> garmin
   tp --> garmin
@@ -24,13 +25,16 @@ flowchart LR
     gs["garmin_sync.py"]
     is["intervals_sync.py"]
     hs["hevy_sync.py"]
+    ns["notion_plan_sync.py"]
   end
   garmin -->|"Personal API:<br/>activities, daily metrics"| gs
   garmin -.->|"garmin-givemydata:<br/>club workout calendar"| gs
   icu -->|"REST API: activities, CTL/ATL,<br/>VO2 max, planned workouts"| is
   hevy -->|"hevy-unofficial:<br/>sessions and sets"| hs
 
+  notion -->|"REST API:<br/>planned km per week"| ns
   gs & is & hs --> db[("data/athlete.db")]
+  ns --> plan["data/training_plan.json"] --> gen
   db --> gen["generate_data.py"] --> json["data.json"] --> dash["Dashboard<br/>(dashboard/server.py)"]
   db --> mcp["MCP server<br/>(mcp_server/server.py)"] <--> claude["Claude"]
   dash -->|"Sync now"| sync
@@ -52,6 +56,7 @@ connection.
 |---|---|---|
 | Garmin Connect | Since October 2026 there's an official, read-only [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api) for your own data. It covers activities and daily health metrics, but not the workout calendar or VO2 max. | `src/garmin_sync.py` reads activities and daily metrics through Garmin's own client, [`garmin-connect-personal-api-python`](https://github.com/garmin/connect-personal-api-python). The club's workout calendar still comes from [`garmin-givemydata`](https://github.com/nrvim/garmin-givemydata), an unofficial exporter, and VO2 max comes from intervals.icu. |
 | TrainingPeaks | Personal API access isn't available — TrainingPeaks only approves commercial partners. | Not integrated directly. Your club's uploads already sync into Garmin Connect, so completed workouts arrive via the regular Garmin sync for free. *Planned* future workouts from the club's plan are a separate story — see `fetch_workout_schedule()` in "What's genuinely fragile here" below. |
+| Notion | Official REST API with an internal integration token. The season plan (planned km and long run per week) lives in the Season 2026–27 Weekly tracker. | `src/notion_plan_sync.py` reads the tracker and rewrites `data/training_plan.json`, which the "Race build" panel uses. It reuses life-hub's Notion token unless `NOTION_TOKEN` is set here; the Weekly tracker must be shared with that integration. If the read fails, the existing file stays as it was. |
 | Hevy | Has a real, documented, official API — but it's Pro-only, and this account isn't Pro. | `src/hevy_sync.py` uses [`hevy-unofficial`](https://pypi.org/project/hevy-unofficial/) instead, a reverse-engineered client for the same private API the mobile app uses, authenticated via a session token instead of an API key. See "What's genuinely fragile here" — this is a much less proven dependency than the others. |
 | intervals.icu | Free account, full official REST API, and it already has a mature, reliable two-way Garmin sync — including pushing planned/structured workouts to your watch. | Used for two jobs: (1) a second read of your running data with training-load metrics (CTL/ATL/TSB) already computed, plus VO2 max, and (2) the **write path** — this repo creates workouts here, and intervals.icu's existing Garmin sync gets them onto your Forerunner. We deliberately don't try to write to Garmin directly; that path is far less reliable. |
 
@@ -69,6 +74,7 @@ athlete-hub/
 │   ├── garmin_sync.py       # Garmin -> unified DB (Personal API; club calendar via garmin-givemydata)
 │   ├── hevy_sync.py         # Hevy -> unified DB (via hevy-unofficial)
 │   ├── intervals_sync.py    # intervals.icu -> unified DB, and DB -> intervals.icu (workout push)
+│   ├── notion_plan_sync.py  # Notion Weekly tracker -> data/training_plan.json
 │   ├── races.py             # CRUD for upcoming races
 │   ├── weekly_workouts.py   # planned-vs-actual view of the current week (shared: dashboard + MCP)
 │   └── strength_progress.py # PPL split status, estimated 1RM history, recent PRs (shared: dashboard + MCP)
@@ -106,6 +112,7 @@ athlete-hub/
      one-time manual token capture; see "What's genuinely fragile here".
    - `INTERVALS_ATHLETE_ID` and `INTERVALS_API_KEY` — from https://intervals.icu/settings ("Developer Settings")
    - `GARMIN_PERSONAL_API_KEY`: create it at https://connect.garmin.com/app/settings/personalApiToken. Keys expire (30 days to 1 year, you choose); Garmin emails you a week before.
+   - `NOTION_TOKEN` (optional): leave empty to reuse [life-hub](../life-hub)'s Notion integration token. Share the Season 2026–27 Weekly tracker with that integration (••• → Connections) so the sync can read the training plan.
    - `GARMIN_EMAIL` / `GARMIN_PASSWORD`: your Garmin Connect login, used only to read the club's workout calendar. It stays on your machine and is only sent to Garmin.
 
 4. **First sync:**

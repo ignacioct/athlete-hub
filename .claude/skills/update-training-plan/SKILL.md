@@ -6,8 +6,12 @@ description: Refresh data/training_plan.json from the Notion "Weekly tracker" (S
 # Update the training plan from Notion
 
 The dashboard's "Race build" panel reads planned weekly km from
-`data/training_plan.json`. That file is a hand copy of the Notion Weekly
-tracker; the code never talks to Notion. This runbook refreshes the copy.
+`data/training_plan.json`. Every sync (`scripts/sync_all.py`, the dashboard's
+"Sync now", the MCP `sync_now` tool) now refreshes it from the Notion Weekly
+tracker through `src/notion_plan_sync.py`. First try
+`uv run python -m src.notion_plan_sync` and report its `changes`. Use the
+manual steps below only when that fails (for example `NOTION_TOKEN` is missing
+or the tracker isn't shared with the integration), and tell the user why.
 
 ## Steps
 

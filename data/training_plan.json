@@ -1,5 +1,5 @@
 {
-  "_source": "Copied by hand from the Notion 'Season 2026-27' weekly tracker. Keys are Monday week starts; km = planned weekly running km, long = planned long run km.",
+  "_source": "Synced from the Notion 'Season 2026-27' weekly tracker by src/notion_plan_sync.py. Keys are Monday week starts; km = planned weekly running km, long = planned long run km.",
   "weeks": {
     "2026-09-28": {"km": 29},
     "2026-10-05": {"km": 32},
@@ -10,9 +10,9 @@
     "2026-11-09": {"km": 45, "long": 12},
     "2026-11-16": {"km": 24},
     "2026-11-23": {"km": 22},
-    "2026-11-30": {"km": 40, "long": 14},
-    "2026-12-07": {"km": 35, "long": 12},
-    "2026-12-14": {"km": 45, "long": 15},
+    "2026-11-30": {"km": 27, "long": 12},
+    "2026-12-07": {"km": 28, "long": 12},
+    "2026-12-14": {"km": 38, "long": 14},
     "2026-12-21": {"km": 44, "long": 16},
     "2026-12-28": {"km": 42, "long": 14},
     "2027-01-04": {"km": 47, "long": 16},
